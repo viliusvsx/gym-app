@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guests are redirected to the login page', function () {
     $this->get(route('dashboard'))->assertRedirect(route('login'));
@@ -9,5 +10,14 @@ test('guests are redirected to the login page', function () {
 test('authenticated users can visit the dashboard', function () {
     $this->actingAs($user = User::factory()->create());
 
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('dashboard')
+            ->has('bestLifts')
+            ->has('volumeByDay')
+            ->has('bodyWeights')
+            ->has('sessionHighlights')
+            ->has('upcomingReservations')
+            ->has('habitStreaks'));
 });

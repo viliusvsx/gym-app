@@ -10,13 +10,13 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { scheduleIndex } from '@/lib/schedule-routes';
 import { dashboard } from '@/routes';
 import { index as exercisesIndex } from '@/routes/exercises';
 import { index as habitsIndex } from '@/routes/habits';
 import { index as messagesIndex } from '@/routes/messages';
 import { index as metricsIndex } from '@/routes/metrics';
 import { index as programsIndex } from '@/routes/programs';
-import { scheduleIndex } from '@/lib/schedule-routes';
 import { index as workoutsIndex } from '@/routes/workouts';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/react';
@@ -26,10 +26,10 @@ import {
     CalendarClock,
     CheckCircle2,
     Dumbbell,
-    Folder,
     LayoutGrid,
     ListChecks,
     MessageSquare,
+    Sparkles,
 } from 'lucide-react';
 import AppLogo from './app-logo';
 
@@ -78,13 +78,13 @@ const mainNavItems: NavItem[] = [
 
 const footerNavItems: NavItem[] = [
     {
-        title: 'Repository',
-        href: 'https://github.com/laravel/react-starter-kit',
-        icon: Folder,
+        title: 'AI coach',
+        href: messagesIndex(),
+        icon: Sparkles,
     },
     {
-        title: 'Documentation',
-        href: 'https://laravel.com/docs/starter-kits#react',
+        title: 'Help center',
+        href: '#',
         icon: BookOpen,
     },
 ];
