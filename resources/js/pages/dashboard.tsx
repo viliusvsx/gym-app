@@ -1,56 +1,54 @@
-import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/app-layout';
+import { scheduleIndex } from '@/lib/schedule-routes';
 import { dashboard } from '@/routes';
-import { type BreadcrumbItem } from '@/types';
-import { Head } from '@inertiajs/react';
-import { Activity, CheckCircle2, Dumbbell, Flame, TrendingUp } from 'lucide-react';
+import { index as exercisesIndex } from '@/routes/exercises';
+import { index as habitsIndex } from '@/routes/habits';
+import { index as metricsIndex } from '@/routes/metrics';
+import { index as programsIndex } from '@/routes/programs';
+import { index as workoutsIndex } from '@/routes/workouts';
+import { type BreadcrumbItem, type SharedData } from '@/types';
+import { Head, Link, usePage } from '@inertiajs/react';
+import {
+    Activity,
+    ArrowRight,
+    CalendarDays,
+    CheckCircle2,
+    Dumbbell,
+    Flame,
+    Library,
+    Play,
+    Sparkles,
+    Target,
+    TrendingUp,
+} from 'lucide-react';
 
+type VolumePoint = { day: string; volume: number };
+type BodyWeightPoint = { date: string; weight_kg: number | null };
 type BestLift = {
     exercise: string;
     weight_kg: number;
     reps: number;
     estimated_one_rm: number;
 };
-
-type VolumePoint = { day: string; volume: number };
-
-type BodyWeightPoint = { date: string; weight_kg: number | null };
-
-type SessionHighlight = {
+type Session = {
     id: number;
     name: string;
     performed_at: string;
     volume: number;
     sets: number;
 };
-
-type ReservationHighlight = {
+type Reservation = {
     id: number;
     title?: string;
     status: string;
     starts_at?: string;
 };
-
-type CoachUtilization = {
-    id: number;
-    title: string;
-    upcoming: number;
-    confirmed: number;
-    utilization: number;
-};
-
-type HabitStreak = {
+type Habit = {
     id: number;
     name: string;
-    status?: string | null;
     current_streak: number;
     longest_streak: number;
 };
@@ -59,34 +57,66 @@ interface DashboardProps {
     bestLifts: BestLift[];
     volumeByDay: VolumePoint[];
     bodyWeights: BodyWeightPoint[];
-    sessionHighlights: SessionHighlight[];
-    upcomingReservations: ReservationHighlight[];
-    coachUtilization: CoachUtilization[];
-    habitStreaks: HabitStreak[];
-    unitSystem: string;
-    errors?: Record<string, string>;
+    sessionHighlights: Session[];
+    upcomingReservations: Reservation[];
+    habitStreaks: Habit[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
+    { title: 'Overview', href: dashboard().url },
+];
+
+const modules = [
     {
-        title: 'Dashboard',
-        href: dashboard().url,
+        title: 'Training',
+        description: 'Log sets, reps & RPE',
+        href: workoutsIndex(),
+        icon: Dumbbell,
+        tone: 'bg-violet-500/10 text-violet-600 dark:text-violet-300',
+    },
+    {
+        title: 'Programs',
+        description: 'Build your routine',
+        href: programsIndex(),
+        icon: Library,
+        tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-300',
+    },
+    {
+        title: 'Schedule',
+        description: 'Plan the week',
+        href: scheduleIndex(),
+        icon: CalendarDays,
+        tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+    },
+    {
+        title: 'Exercises',
+        description: 'Browse movements',
+        href: exercisesIndex(),
+        icon: Target,
+        tone: 'bg-orange-500/10 text-orange-600 dark:text-orange-300',
+    },
+    {
+        title: 'Progress',
+        description: 'Measure results',
+        href: metricsIndex(),
+        icon: TrendingUp,
+        tone: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-300',
+    },
+    {
+        title: 'Habits',
+        description: 'Stay consistent',
+        href: habitsIndex(),
+        icon: CheckCircle2,
+        tone: 'bg-pink-500/10 text-pink-600 dark:text-pink-300',
     },
 ];
 
-const formatDate = (value: string) =>
-    new Intl.DateTimeFormat('en', {
-        month: 'short',
-        day: 'numeric',
-    }).format(new Date(value));
-
-const formatDateTime = (value: string) =>
-    new Intl.DateTimeFormat('en', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(new Date(value));
+const formatShortDate = (date: Date) =>
+    new Intl.DateTimeFormat('en', { weekday: 'short' }).format(date);
+const formatSessionDate = (value: string) =>
+    new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(
+        new Date(value),
+    );
 
 export default function Dashboard({
     bestLifts = [],
@@ -94,422 +124,287 @@ export default function Dashboard({
     bodyWeights = [],
     sessionHighlights = [],
     upcomingReservations = [],
-    coachUtilization = [],
     habitStreaks = [],
-    errors = {},
 }: DashboardProps) {
-    const toNumber = (value: number | string | null | undefined) => {
-        const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed : null;
-    };
-
-    const latestWeight = bodyWeights[bodyWeights.length - 1];
-    const previousWeight = bodyWeights[bodyWeights.length - 2];
-
-    const latestWeightValue = toNumber(latestWeight?.weight_kg);
-    const previousWeightValue = toNumber(previousWeight?.weight_kg);
-
-    const weightDelta =
-        latestWeightValue !== null && previousWeightValue !== null
-            ? latestWeightValue - previousWeightValue
-            : null;
-
-    const sessions7d = sessionHighlights.filter((session) => {
-        const performed = new Date(session.performed_at);
-        return performed >= new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    }).length;
-
-    const volume7d = volumeByDay
-        .filter((point) => new Date(point.day) >= new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))
-        .reduce((total, point) => total + point.volume, 0);
-
-    const topLift = bestLifts[0];
-    const topLiftWeight = topLift ? toNumber(topLift.weight_kg) : null;
-    const topLiftE1Rm = topLift ? toNumber(topLift.estimated_one_rm) : null;
-
-    const maxVolume = Math.max(...volumeByDay.map((point) => point.volume), 0);
-    const maxStreak =
-        habitStreaks.length > 0
-            ? Math.max(...habitStreaks.map((habit) => habit.longest_streak))
-            : 1;
+    const { auth } = usePage<SharedData>().props;
+    const today = new Date();
+    const week = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(today);
+        date.setDate(today.getDate() - today.getDay() + 1 + index);
+        return date;
+    });
+    const sessionsThisWeek = sessionHighlights.filter((session) => {
+        const difference =
+            today.getTime() - new Date(session.performed_at).getTime();
+        return difference >= 0 && difference < 7 * 86400000;
+    });
+    const weeklyVolume = volumeByDay
+        .slice(-7)
+        .reduce((sum, point) => sum + Number(point.volume), 0);
+    const latestWeight = Number(bodyWeights.at(-1)?.weight_kg || 0);
+    const activeDays = new Set(
+        sessionHighlights.map((session) =>
+            new Date(session.performed_at).toDateString(),
+        ),
+    );
+    const nextReservation = upcomingReservations[0];
+    const topHabit = habitStreaks.toSorted(
+        (a, b) => b.current_streak - a.current_streak,
+    )[0];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Dashboard" />
+            <Head title="Command center" />
+            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 lg:p-8">
+                <section className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-slate-950 px-6 py-7 text-white shadow-2xl shadow-violet-950/15 sm:px-8 sm:py-9">
+                    <div className="absolute -top-28 -right-20 size-80 rounded-full bg-violet-500/25 blur-3xl" />
+                    <div className="absolute -bottom-24 left-1/3 size-64 rounded-full bg-cyan-400/10 blur-3xl" />
+                    <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
+                        <div className="max-w-2xl space-y-3">
+                            <Badge className="border-white/10 bg-white/10 text-violet-100 hover:bg-white/10">
+                                <Sparkles className="size-3" /> Training command
+                                center
+                            </Badge>
+                            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                                Ready to move, {auth.user.name.split(' ')[0]}?
+                            </h1>
+                            <p className="max-w-xl text-sm leading-6 text-slate-300 sm:text-base">
+                                Your whole training week in one place. Follow
+                                the plan, record every set, and let consistency
+                                do the work.
+                            </p>
+                        </div>
+                        <Button
+                            asChild
+                            size="lg"
+                            className="w-fit bg-violet-500 text-white hover:bg-violet-400"
+                        >
+                            <Link href={workoutsIndex()}>
+                                <Play className="fill-current" /> Start workout
+                            </Link>
+                        </Button>
+                    </div>
+                </section>
 
-            {Object.keys(errors).length > 0 && (
-                <div className="mb-4">
-                    <InputError message="There was a problem loading your data." />
-                </div>
-            )}
-
-            <div className="flex flex-col gap-4 p-4">
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    <StatCard
+                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <Metric
                         icon={Dumbbell}
-                        title="Sessions (7d)"
-                        value={sessions7d}
-                        hint="Keep the streak alive"
+                        label="Sessions this week"
+                        value={`${sessionsThisWeek.length} / 4`}
+                        detail={`${Math.round((sessionsThisWeek.length / 4) * 100)}% of target`}
                     />
-                    <StatCard
-                        icon={Flame}
-                        title="Volume (7d)"
-                        value={`${volume7d.toLocaleString(undefined, {
-                            maximumFractionDigits: 0,
-                        })} kg`}
-                        hint="Total tonnage moved"
-                    />
-                    <StatCard
+                    <Metric
                         icon={Activity}
-                        title="Latest body weight"
-                        value={
-                            latestWeightValue !== null
-                                ? `${latestWeightValue.toFixed(1)} kg`
-                                : '—'
-                        }
-                        hint={
-                            weightDelta !== null
-                                ? `${weightDelta > 0 ? '+' : ''}${weightDelta.toFixed(1)} kg vs last`
-                                : 'Track a few entries'
-                        }
+                        label="Weekly volume"
+                        value={`${Math.round(weeklyVolume).toLocaleString()} kg`}
+                        detail="Total load moved"
                     />
-                    <StatCard
+                    <Metric
+                        icon={Flame}
+                        label="Best habit streak"
+                        value={`${topHabit?.current_streak ?? 0} days`}
+                        detail={topHabit?.name ?? 'Create your first habit'}
+                    />
+                    <Metric
                         icon={TrendingUp}
-                        title="Top lift"
+                        label="Latest weight"
                         value={
-                            topLift
-                                ? `${topLift.exercise} · ${
-                                      topLiftWeight !== null
-                                          ? `${topLiftWeight.toFixed(1)} kg`
-                                          : '— kg'
-                                  } x ${topLift.reps}`
-                                : 'Log a set to begin'
+                            latestWeight
+                                ? `${latestWeight.toFixed(1)} kg`
+                                : 'Not logged'
                         }
-                        hint={
-                            topLift && topLiftE1Rm !== null
-                                ? `e1RM ${topLiftE1Rm.toFixed(1)} kg`
-                                : topLift
-                                  ? 'Add weight/reps for e1RM'
-                                  : ''
+                        detail={
+                            bestLifts[0]
+                                ? `Top lift: ${bestLifts[0].exercise}`
+                                : 'Add a progress check-in'
                         }
                     />
-                </div>
+                </section>
 
-                <div className="grid gap-4 xl:grid-cols-3">
-                    <Card className="xl:col-span-2">
-                        <CardHeader className="flex flex-row items-center justify-between">
+                <section className="grid gap-6 xl:grid-cols-[1.45fr_0.75fr]">
+                    <Card className="overflow-hidden border-border/70 shadow-sm">
+                        <CardHeader className="flex flex-row items-center justify-between border-b bg-muted/20">
                             <div>
-                                <CardTitle>Training volume</CardTitle>
-                                <CardDescription>
-                                    Last {Math.min(volumeByDay.length, 14)} sessions
-                                </CardDescription>
+                                <p className="text-xs font-semibold tracking-[0.18em] text-violet-500 uppercase">
+                                    This week
+                                </p>
+                                <CardTitle className="mt-1">
+                                    Training calendar
+                                </CardTitle>
                             </div>
+                            <Button asChild variant="ghost" size="sm">
+                                <Link href={scheduleIndex()}>
+                                    Full schedule <ArrowRight />
+                                </Link>
+                            </Button>
                         </CardHeader>
-                        <CardContent>
-                            {volumeByDay.length === 0 ? (
-                                <div className="text-muted-foreground text-sm">
-                                    Log your first workout to see volume trends.
-                                </div>
-                            ) : (
-                                <div className="flex items-end gap-3">
-                                    {volumeByDay.slice(-14).map((point) => {
-                                        const height =
-                                            maxVolume === 0
-                                                ? 0
-                                                : Math.max(
-                                                      8,
-                                                      Math.round((point.volume / maxVolume) * 100),
-                                                  );
-
-                                        return (
-                                            <div
-                                                key={point.day}
-                                                className="flex w-full flex-1 flex-col items-center gap-2"
-                                            >
-                                                <div className="relative flex h-32 w-full items-end rounded-lg bg-muted/60 p-1 dark:bg-muted/30">
-                                                    <div
-                                                        className="w-full rounded-md bg-gradient-to-b from-primary/80 to-primary text-xs font-semibold text-primary-foreground transition-[height]"
-                                                        style={{ height: `${height}%` }}
-                                                    />
-                                                </div>
-                                                <div className="text-[10px] text-muted-foreground">
-                                                    {formatDate(point.day)}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Body weight</CardTitle>
-                            <CardDescription>Recent check-ins</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {bodyWeights.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">
-                                    Add a metric entry to start seeing your trend.
-                                </div>
-                            ) : (
-                                bodyWeights
-                                    .slice(-6)
-                                    .reverse()
-                                    .map((entry) => (
+                        <CardContent className="p-5">
+                            <div className="grid grid-cols-7 gap-2">
+                                {week.map((date) => {
+                                    const completed = activeDays.has(
+                                        date.toDateString(),
+                                    );
+                                    const isToday =
+                                        date.toDateString() ===
+                                        today.toDateString();
+                                    return (
                                         <div
-                                            key={entry.date}
-                                            className="flex items-center justify-between rounded-lg border px-3 py-2"
+                                            key={date.toISOString()}
+                                            className={`flex min-h-24 flex-col items-center justify-between rounded-2xl border p-2.5 ${isToday ? 'border-violet-500 bg-violet-500/5' : 'border-border/70 bg-muted/20'}`}
                                         >
-                                            <div className="text-xs text-muted-foreground">
-                                                {formatDate(entry.date)}
-                                            </div>
-                                            <div className="font-semibold">
-                                                {toNumber(entry.weight_kg) !== null
-                                                    ? `${toNumber(entry.weight_kg)?.toFixed(1)} kg`
-                                                    : '—'}
-                                            </div>
-                                        </div>
-                                    ))
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="grid gap-4 xl:grid-cols-3">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Best lifts</CardTitle>
-                            <CardDescription>Top estimated 1RMs across lifts</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {bestLifts.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">
-                                    Log sets with weight and reps to surface best lifts.
-                                </div>
-                            ) : (
-                                bestLifts.map((lift) => (
-                                    <div
-                                        key={lift.exercise}
-                                        className="flex items-center justify-between rounded-lg border px-3 py-2"
-                                    >
-                                        <div>
-                                            <div className="font-medium">{lift.exercise}</div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {toNumber(lift.weight_kg) !== null
-                                                    ? `${toNumber(lift.weight_kg)?.toFixed(1)} kg`
-                                                    : '— kg'}{' '}
-                                                × {lift.reps} reps
-                                            </div>
-                                        </div>
-                                        <div className="text-sm font-semibold">
-                                            {toNumber(lift.estimated_one_rm) !== null
-                                                ? `e1RM ${toNumber(
-                                                      lift.estimated_one_rm,
-                                                  )?.toFixed(1)} kg`
-                                                : 'e1RM —'}
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Recent sessions</CardTitle>
-                            <CardDescription>Volume and density at a glance</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {sessionHighlights.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">
-                                    Start logging workouts to see them here.
-                                </div>
-                            ) : (
-                                sessionHighlights.map((session) => (
-                                    <div
-                                        key={session.id}
-                                        className="flex flex-col gap-1 rounded-lg border px-3 py-2"
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <div className="font-semibold">{session.name}</div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {formatDateTime(session.performed_at)}
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                            <span>{session.sets} sets</span>
-                                            <span className="h-1 w-1 rounded-full bg-muted-foreground/50" />
-                                            <span>{session.volume.toFixed(1)} kg</span>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Habit streaks</CardTitle>
-                            <CardDescription>Consistency across your routines</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {habitStreaks.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">
-                                    Add habits to see streak progress on your dashboard.
-                                </div>
-                            ) : (
-                                habitStreaks.slice(0, 4).map((habit) => (
-                                    <div
-                                        key={habit.id}
-                                        className="flex flex-col gap-1 rounded-lg border px-3 py-2"
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2">
-                                                <span className="rounded-full bg-primary/10 p-1 text-primary">
-                                                    <CheckCircle2 className="h-4 w-4" />
-                                                </span>
-                                                <div>
-                                                    <div className="text-sm font-semibold">
-                                                        {habit.name}
-                                                    </div>
-                                                    <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                                                        {habit.status ?? 'active'}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="text-sm font-semibold text-primary">
-                                                {habit.current_streak}d
-                                            </div>
-                                        </div>
-                                        <div className="h-2 rounded-full bg-muted">
-                                            <div
-                                                className="h-2 rounded-full bg-gradient-to-r from-primary/80 to-primary"
-                                                style={{
-                                                    width: `${Math.min(
-                                                        100,
-                                                        (habit.longest_streak /
-                                                            Math.max(maxStreak, 1)) *
-                                                            100,
-                                                    )}%`,
-                                                }}
+                                            <span className="text-[11px] font-medium text-muted-foreground uppercase">
+                                                {formatShortDate(date)}
+                                            </span>
+                                            <span
+                                                className={`flex size-9 items-center justify-center rounded-full text-sm font-semibold ${isToday ? 'bg-violet-500 text-white' : ''}`}
+                                            >
+                                                {date.getDate()}
+                                            </span>
+                                            <span
+                                                className={`size-2 rounded-full ${completed ? 'bg-emerald-500' : 'bg-border'}`}
                                             />
                                         </div>
-                                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                            <span>Longest {habit.longest_streak}d</span>
-                                            <span>Current {habit.current_streak}d</span>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Upcoming reservations</CardTitle>
-                            <CardDescription>Capacity and waitlist visibility</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {upcomingReservations.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">
-                                    Book a class to see it here.
+                                    );
+                                })}
+                            </div>
+                            <div className="mt-5 flex items-center justify-between rounded-2xl bg-slate-950 p-4 text-white">
+                                <div>
+                                    <p className="text-xs text-slate-400">
+                                        Up next
+                                    </p>
+                                    <p className="mt-1 font-semibold">
+                                        {nextReservation?.title ??
+                                            'Upper body strength'}
+                                    </p>
+                                    <p className="text-xs text-slate-400">
+                                        {nextReservation?.starts_at
+                                            ? formatSessionDate(
+                                                  nextReservation.starts_at,
+                                              )
+                                            : 'Today · 45–60 min'}{' '}
+                                        · 4 exercises
+                                    </p>
                                 </div>
-                            ) : (
-                                upcomingReservations.map((reservation) => (
-                                    <div
-                                        key={reservation.id}
-                                        className="flex items-center justify-between rounded-lg border px-3 py-2"
-                                    >
-                                        <div>
-                                            <div className="font-semibold">
-                                                {reservation.title ?? 'Class'}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {reservation.starts_at
-                                                    ? formatDateTime(reservation.starts_at)
-                                                    : '—'}
-                                            </div>
-                                        </div>
-                                        <Badge
-                                            variant={
-                                                reservation.status === 'waitlisted'
-                                                    ? 'secondary'
-                                                    : 'default'
-                                            }
-                                        >
-                                            {reservation.status}
-                                        </Badge>
-                                    </div>
-                                ))
-                            )}
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="bg-white text-slate-950 hover:bg-slate-200"
+                                >
+                                    <Link href={workoutsIndex()}>
+                                        View plan
+                                    </Link>
+                                </Button>
+                            </div>
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="border-border/70 shadow-sm">
                         <CardHeader>
-                            <CardTitle>Coach overview</CardTitle>
-                            <CardDescription>Utilization across your classes</CardDescription>
+                            <p className="text-xs font-semibold tracking-[0.18em] text-violet-500 uppercase">
+                                Recent work
+                            </p>
+                            <CardTitle>Workout history</CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-3">
-                            {coachUtilization.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">
-                                    Create a class to see attendance.
+                        <CardContent className="flex flex-col gap-3">
+                            {sessionHighlights.length === 0 && (
+                                <div className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                                    Your completed workouts will appear here.
                                 </div>
-                            ) : (
-                                coachUtilization.map((utilization) => (
-                                    <div
-                                        key={utilization.id}
-                                        className="flex items-center justify-between rounded-lg border px-3 py-2"
-                                    >
-                                        <div>
-                                            <div className="font-semibold">{utilization.title}</div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {utilization.upcoming} upcoming ·{' '}
-                                                {utilization.confirmed} booked
-                                            </div>
-                                        </div>
-                                        <div className="text-sm font-semibold">
-                                            {utilization.utilization}%
-                                        </div>
-                                    </div>
-                                ))
                             )}
+                            {sessionHighlights.slice(0, 4).map((session) => (
+                                <div
+                                    key={session.id}
+                                    className="flex items-center gap-3 rounded-2xl border border-border/70 p-3"
+                                >
+                                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500">
+                                        <Dumbbell className="size-4" />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-semibold">
+                                            {session.name}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {formatSessionDate(
+                                                session.performed_at,
+                                            )}{' '}
+                                            · {session.sets} sets
+                                        </p>
+                                    </div>
+                                    <span className="text-xs font-medium">
+                                        {Math.round(
+                                            Number(session.volume),
+                                        ).toLocaleString()}{' '}
+                                        kg
+                                    </span>
+                                </div>
+                            ))}
                         </CardContent>
                     </Card>
-                </div>
+                </section>
+
+                <section>
+                    <div className="mb-3 flex items-end justify-between">
+                        <div>
+                            <p className="text-xs font-semibold tracking-[0.18em] text-violet-500 uppercase">
+                                Your workspace
+                            </p>
+                            <h2 className="mt-1 text-xl font-semibold">
+                                Everything you need to progress
+                            </h2>
+                        </div>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                        {modules.map((module) => (
+                            <Link
+                                key={module.title}
+                                href={module.href}
+                                prefetch
+                                className="group rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-violet-500/40 hover:shadow-md"
+                            >
+                                <div
+                                    className={`mb-4 flex size-10 items-center justify-center rounded-xl ${module.tone}`}
+                                >
+                                    <module.icon className="size-5" />
+                                </div>
+                                <p className="font-semibold">{module.title}</p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    {module.description}
+                                </p>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
             </div>
         </AppLayout>
     );
 }
 
-function StatCard({
+function Metric({
     icon: Icon,
-    title,
+    label,
     value,
-    hint,
+    detail,
 }: {
     icon: typeof Dumbbell;
-    title: string;
-    value: string | number;
-    hint?: string;
+    label: string;
+    value: string;
+    detail: string;
 }) {
     return (
-        <Card className="border-border/70">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                    {title}
-                </CardTitle>
-                <div className="rounded-full bg-primary/10 p-2 text-primary">
-                    <Icon className="h-5 w-5" />
+        <Card className="border-border/70 shadow-sm">
+            <CardContent className="flex items-start gap-3 p-5">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500">
+                    <Icon className="size-5" />
                 </div>
-            </CardHeader>
-            <CardContent>
-                <div className="text-2xl font-semibold">{value}</div>
-                {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+                <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="mt-1 text-xl font-semibold tracking-tight">
+                        {value}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                        {detail}
+                    </p>
+                </div>
             </CardContent>
         </Card>
     );
